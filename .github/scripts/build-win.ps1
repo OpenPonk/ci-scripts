@@ -45,7 +45,7 @@ echo "Building README..."
 "@echo off
 start `"`" `"%~dp0Pharo\Pharo.exe`" `"%~dp0image\$PROJECT_NAME.image`"" | set-content "$package_dir/$PROJECT_NAME.bat"
 
-". `"`$PSScriptRoot\Pharo\Pharo.exe`" `"`$PSScriptRoot\image\openponk-plugins.image`"" | set-content "$package_dir/$PROJECT_NAME.ps1"
+". `"`$PSScriptRoot\Pharo\Pharo.exe`" `"`$PSScriptRoot\image\$PROJECT_NAME.image`"" | set-content "$package_dir/$PROJECT_NAME.ps1"
 
 "# Installation and Opening
 
