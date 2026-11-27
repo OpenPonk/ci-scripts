@@ -30,6 +30,9 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v7.0.1
 
+      - name: Check line endings
+        run: bash .github/scripts/check-line-endings.sh
+
       - name: Create dependent build matrix (or empty)
         id: set-matrix
         shell: bash

@@ -17,7 +17,7 @@ The target Pharo version (`PHARO_VERSION`) is configured centrally in these work
 
 - `build-win.ps1`, `build-linux.sh`, `build-mac.sh` — Package portable OpenPonk zip archives with platform launchers, `OPVersion` metadata, and generated `README.txt`.
 - `readmecommon.txt` — Common end-user instructions appended to every packaged `README.txt` (projects/models/diagrams, saving, snapping, keyboard shortcuts).
-- `prepare-patched-pharo-vm.sh`, `preLoad.st`, `postLoad.st`, `save-stats.sh` — VM preparation, SmalltalkCI load hooks, and download statistics preservation.
+- `prepare-patched-pharo-vm.sh`, `check-line-endings.sh`, `preLoad.st`, `postLoad.st`, `save-stats.sh` — VM preparation, LF line-ending verification, SmalltalkCI load hooks, and download statistics preservation.
 
 ## Documentation
 

@@ -44,6 +44,8 @@ jobs:
         with:
           repository: OpenPonk/ci-scripts
           path: ci-scripts
+      - name: Check line endings
+        run: bash ci-scripts/.github/scripts/check-line-endings.sh
       - name: Configure VM environment
         shell: bash
         run: |
