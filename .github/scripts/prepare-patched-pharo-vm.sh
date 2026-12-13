@@ -11,12 +11,20 @@ mkdir -p "$VM_TARGET_DIR"
 cd "$VM_TARGET_DIR"
 
 # Git for Windows >= 2.56.1.windows.2 removed unzip.exe, which breaks both
-# get.pharo.org zeroconf scripts and Windows archive extraction below.
-# Provide a temporary unzip shim on PATH backed by Windows bsdtar (System32/tar.exe,
+# get.pharo.org zeroconf scripts (VM and SmalltalkCI image download) and
+# Windows archive extraction below.
+# Provide an unzip shim on PATH backed by Windows bsdtar (System32/tar.exe,
 # since Git Bash's /usr/bin/tar is GNU tar and cannot read .zip files).
+# Persist it via GITHUB_PATH so subsequent workflow steps (e.g. smalltalkci)
+# can also invoke unzip.
 if [[ "$(uname -s)" =~ ^(CYGWIN|MINGW|MSYS) ]] && ! command -v unzip >/dev/null 2>&1; then
-    UNZIP_SHIM_DIR="$(mktemp -d)"
-    trap 'rm -rf "$UNZIP_SHIM_DIR"' EXIT
+    if [ -n "${GITHUB_PATH:-}" ]; then
+        UNZIP_SHIM_DIR="$VM_TARGET_DIR/bin"
+        mkdir -p "$UNZIP_SHIM_DIR"
+    else
+        UNZIP_SHIM_DIR="$(mktemp -d)"
+        trap 'rm -rf "$UNZIP_SHIM_DIR"' EXIT
+    fi
     cat <<'EOF' > "$UNZIP_SHIM_DIR/unzip"
 #!/bin/bash
 set -euo pipefail
@@ -46,6 +54,9 @@ exec /c/Windows/System32/tar.exe -xf "$archive" -C "$dest"
 EOF
     chmod +x "$UNZIP_SHIM_DIR/unzip"
     export PATH="$UNZIP_SHIM_DIR:$PATH"
+    if [ -n "${GITHUB_PATH:-}" ]; then
+        cygpath -w "$UNZIP_SHIM_DIR" >> "$GITHUB_PATH"
+    fi
 fi
 
 # 1. Download the base Pharo VM from original zeroconf source
