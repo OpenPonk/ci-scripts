@@ -10,6 +10,44 @@ VM_TARGET_DIR="${1:-${RUNNER_TEMP:-$HOME}/pharo-vm}"
 mkdir -p "$VM_TARGET_DIR"
 cd "$VM_TARGET_DIR"
 
+# Git for Windows >= 2.56.1.windows.2 removed unzip.exe, which breaks both
+# get.pharo.org zeroconf scripts and Windows archive extraction below.
+# Provide a temporary unzip shim on PATH backed by Windows bsdtar (System32/tar.exe,
+# since Git Bash's /usr/bin/tar is GNU tar and cannot read .zip files).
+if [[ "$(uname -s)" =~ ^(CYGWIN|MINGW|MSYS) ]] && ! command -v unzip >/dev/null 2>&1; then
+    UNZIP_SHIM_DIR="$(mktemp -d)"
+    trap 'rm -rf "$UNZIP_SHIM_DIR"' EXIT
+    cat <<'EOF' > "$UNZIP_SHIM_DIR/unzip"
+#!/bin/bash
+set -euo pipefail
+dest="."
+archive=""
+while [ "$#" -gt 0 ]; do
+    case "$1" in
+        -q|-o)
+            shift
+            ;;
+        -d)
+            dest="$2"
+            shift 2
+            ;;
+        -*)
+            echo "Unsupported unzip flag: $1" >&2
+            exit 1
+            ;;
+        *)
+            archive="$1"
+            shift
+            ;;
+    esac
+done
+mkdir -p "$dest"
+exec /c/Windows/System32/tar.exe -xf "$archive" -C "$dest"
+EOF
+    chmod +x "$UNZIP_SHIM_DIR/unzip"
+    export PATH="$UNZIP_SHIM_DIR:$PATH"
+fi
+
 # 1. Download the base Pharo VM from original zeroconf source
 echo "Downloading base Pharo ${PHARO_VER} VM via zeroconf..."
 curl -sSL "https://get.pharo.org/64/vm${ZEROCONF_VER}" | bash
