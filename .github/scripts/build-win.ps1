@@ -36,6 +36,97 @@ if ($REPOSITORY_NAME -eq "class-editor" -or $REPOSITORY_NAME -eq "plugins") {
     Remove-Item -Recurse -Force "$package_dir/image/specs/.git"
 }
 
+function Copy-UserGuideTree {
+    param(
+        [Parameter(Mandatory = $true)][string]$Label,
+        [Parameter(Mandatory = $true)][string]$SourceDir,
+        [Parameter(Mandatory = $true)][string]$TargetDir
+    )
+    Write-Host "  + $Label"
+    $resolvedSource = (Resolve-Path -LiteralPath $SourceDir).Path
+    Get-ChildItem -LiteralPath $resolvedSource -Recurse -File | ForEach-Object {
+        $relativePath = $_.FullName.Substring($resolvedSource.Length).TrimStart('\', '/')
+        $destFile = Join-Path $TargetDir $relativePath
+        $destParent = Split-Path -Path $destFile -Parent
+        if (-not (Test-Path -LiteralPath $destParent)) {
+            New-Item -ItemType Directory -Path $destParent -Force | Out-Null
+        }
+        Copy-Item -LiteralPath $_.FullName -Destination $destFile -Force -ErrorAction Stop
+    }
+}
+
+$docs_target = "$package_dir/image/docs/user-guide"
+$iceberg_dir = Join-Path $ci_build_dir "pharo-local\iceberg"
+$workspace_docs = Join-Path (Get-Location).Path "docs\user-guide"
+$repo_name_lower = if ($REPOSITORY_NAME) { $REPOSITORY_NAME.ToLowerInvariant() } else { "" }
+
+New-Item -ItemType Directory -Path $docs_target -Force | Out-Null
+Write-Host "Packaging user guide into $docs_target..."
+
+$openponk_org_dirs = @()
+if (Test-Path -LiteralPath $iceberg_dir) {
+    $openponk_org_dirs = @(Get-ChildItem -LiteralPath $iceberg_dir -Directory |
+        Where-Object { $_.Name.ToLowerInvariant() -eq "openponk" } |
+        Sort-Object Name)
+}
+
+if ($repo_name_lower -eq "openponk" -and (Test-Path -LiteralPath $workspace_docs)) {
+    Copy-UserGuideTree -Label "openponk (workspace)" -SourceDir $workspace_docs -TargetDir $docs_target
+} else {
+    foreach ($org_dir in $openponk_org_dirs) {
+        $core_repo = Get-ChildItem -LiteralPath $org_dir.FullName -Directory |
+            Where-Object { $_.Name.ToLowerInvariant() -eq "openponk" } |
+            Sort-Object Name |
+            Select-Object -First 1
+        if ($core_repo) {
+            $core_docs = Join-Path $core_repo.FullName "docs\user-guide"
+            if (Test-Path -LiteralPath $core_docs) {
+                Copy-UserGuideTree -Label "$($core_repo.Name) (iceberg)" -SourceDir $core_docs -TargetDir $docs_target
+                break
+            }
+        }
+    }
+}
+
+foreach ($org_dir in $openponk_org_dirs) {
+    Get-ChildItem -LiteralPath $org_dir.FullName -Directory | Sort-Object Name | ForEach-Object {
+        $dep_name_lower = $_.Name.ToLowerInvariant()
+        if ($dep_name_lower -eq "openponk" -or ($repo_name_lower -and $dep_name_lower -eq $repo_name_lower)) {
+            return
+        }
+        $dep_docs = Join-Path $_.FullName "docs\user-guide"
+        if (Test-Path -LiteralPath $dep_docs) {
+            Copy-UserGuideTree -Label "$($_.Name) (iceberg)" -SourceDir $dep_docs -TargetDir $docs_target
+        }
+    }
+}
+
+if ($repo_name_lower -ne "openponk" -and (Test-Path -LiteralPath $workspace_docs)) {
+    $ws_label = if ($REPOSITORY_NAME) { "$REPOSITORY_NAME (workspace)" } else { "workspace" }
+    Copy-UserGuideTree -Label $ws_label -SourceDir $workspace_docs -TargetDir $docs_target
+}
+
+$toc_path = Join-Path $docs_target "toc.json"
+if (-not (Test-Path -LiteralPath $toc_path -PathType Leaf)) {
+    Write-Error "ERROR: Expected bundled user guide manifest '$toc_path' is missing."
+    if (Test-Path -LiteralPath $iceberg_dir) {
+        Write-Host "Contents of ${iceberg_dir}:"
+        Get-ChildItem -LiteralPath $iceberg_dir -Directory -Recurse -Depth 1 | Sort-Object FullName | ForEach-Object { Write-Host "  $($_.FullName)" }
+    } else {
+        Write-Host "Iceberg directory does not exist: $iceberg_dir"
+    }
+    exit 1
+}
+
+$total_docs_files = @(Get-ChildItem -LiteralPath $docs_target -Recurse -File).Count
+$notations_dir = Join-Path $docs_target "notations"
+$notation_count = if (Test-Path -LiteralPath $notations_dir) {
+    @(Get-ChildItem -LiteralPath $notations_dir -File -Filter "*.json").Count
+} else {
+    0
+}
+Write-Host "Bundled user guide: $total_docs_files file(s), $notation_count notation manifest(s)."
+
 cp $vm_dir/*.dll $package_dir/Pharo
 cp $vm_dir/Pharo.exe $package_dir/Pharo
 cp $vm_dir/PharoConsole.exe $package_dir/Pharo

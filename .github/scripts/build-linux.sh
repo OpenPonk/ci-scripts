@@ -29,6 +29,8 @@ if [[ "$REPOSITORY_NAME" == "class-editor" || "$REPOSITORY_NAME" == "plugins" ]]
     rm -rf "$package_dir/image/specs/.git"
 fi
 
+bash "ci-scripts/.github/scripts/bundle-user-guide.sh" "$ci_build_dir" "$package_dir/image/docs/user-guide" "$REPOSITORY_NAME"
+
 cp -r $vm_dir/bin $package_dir/pharo/bin
 cp -r $vm_dir/lib $package_dir/pharo/lib
 

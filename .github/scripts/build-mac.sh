@@ -25,6 +25,8 @@ if [[ "$REPOSITORY_NAME" == "class-editor" || "$REPOSITORY_NAME" == "plugins" ]]
     rm -rf "$package_dir/image/specs/.git"
 fi
 
+bash "ci-scripts/.github/scripts/bundle-user-guide.sh" "$ci_build_dir" "$package_dir/image/docs/user-guide" "$REPOSITORY_NAME"
+
 cat << EOF > $package_dir/$PROJECT_NAME
 #!/bin/bash
 xattr -r -d com.apple.quarantine "\`dirname "\$0"\`"
