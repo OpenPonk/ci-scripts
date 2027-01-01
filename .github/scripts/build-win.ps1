@@ -32,8 +32,15 @@ cp $ci_build_dir/*.sources $package_dir/image
 
 if ($REPOSITORY_NAME -eq "class-editor" -or $REPOSITORY_NAME -eq "plugins") {
     Write-Host "Packaging specifications for $REPOSITORY_NAME..."
-    git clone --depth 1 https://github.com/OpenPonk/specs-repository.git "$package_dir/image/specs"
-    Remove-Item -Recurse -Force "$package_dir/image/specs/.git"
+    $ci_specs_dir = Join-Path $ci_build_dir "specs"
+    if (Test-Path -LiteralPath $ci_specs_dir -PathType Container) {
+        Copy-Item -LiteralPath $ci_specs_dir -Destination "$package_dir/image/specs" -Recurse -Force
+    } else {
+        git clone --depth 1 https://github.com/OpenPonk/specs-repository.git "$package_dir/image/specs"
+    }
+    if (Test-Path -LiteralPath "$package_dir/image/specs/.git") {
+        Remove-Item -Recurse -Force "$package_dir/image/specs/.git"
+    }
 }
 
 function Copy-UserGuideTree {

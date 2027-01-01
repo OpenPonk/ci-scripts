@@ -25,7 +25,11 @@ cp $ci_build_dir/*.sources $package_dir/image
 
 if [[ "$REPOSITORY_NAME" == "class-editor" || "$REPOSITORY_NAME" == "plugins" ]]; then
     echo "Packaging specifications for $REPOSITORY_NAME..."
-    git clone --depth 1 https://github.com/OpenPonk/specs-repository.git "$package_dir/image/specs"
+    if [ -d "$ci_build_dir/specs" ]; then
+        cp -r "$ci_build_dir/specs" "$package_dir/image/specs"
+    else
+        git clone --depth 1 https://github.com/OpenPonk/specs-repository.git "$package_dir/image/specs"
+    fi
     rm -rf "$package_dir/image/specs/.git"
 fi
 

@@ -62,6 +62,9 @@ jobs:
         id: smalltalkci
         with:
           smalltalk-image: Pharo64-${{ env.PHARO_VERSION }}
+      - name: Prepare UML specifications
+        run: bash ci-scripts/.github/scripts/prepare-specs.sh
+        shell: bash
       - name: Prepare image and test
         run: smalltalkci -s ${{ steps.smalltalkci.outputs.smalltalk-image }} --vm "$PHARO_VM"
         shell: bash
@@ -113,6 +116,9 @@ jobs:
         id: smalltalkci
         with:
           smalltalk-image: Pharo64-${{ env.PHARO_VERSION }}
+      - name: Prepare UML specifications
+        run: bash ci-scripts/.github/scripts/prepare-specs.sh
+        shell: bash
       - name: Prepare image and test
         run: smalltalkci -s ${{ steps.smalltalkci.outputs.smalltalk-image }} --vm "$PHARO_VM"
         shell: bash
@@ -157,6 +163,9 @@ jobs:
         id: smalltalkci
         with:
           smalltalk-image: Pharo64-${{ env.PHARO_VERSION }}
+      - name: Prepare UML specifications
+        run: bash ci-scripts/.github/scripts/prepare-specs.sh
+        shell: bash
       - name: Prepare image and test
         run: smalltalkci -s ${{ steps.smalltalkci.outputs.smalltalk-image }}
         shell: bash
@@ -201,6 +210,9 @@ jobs:
         id: smalltalkci
         with:
           smalltalk-image: Pharo64-${{ env.PHARO_VERSION }}
+      - name: Prepare UML specifications
+        run: bash ci-scripts/.github/scripts/prepare-specs.sh
+        shell: bash
       - name: Prepare image and test
         run: smalltalkci -s ${{ steps.smalltalkci.outputs.smalltalk-image }}
         shell: bash
