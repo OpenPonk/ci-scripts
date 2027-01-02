@@ -1,0 +1,175 @@
+# Automatically re-runs only the failed Mac ARM job of a tagged Release build
+# when GitHub's free macOS ARM runners run out of capacity and cancel the job
+# before it ever starts (runner_id = 0, no steps run).
+#
+# Why this is a separate workflow:
+#   GitHub Actions does not allow a workflow run to call rerun-failed-jobs on
+#   itself while it is still running. publish-release.yml dispatches this
+#   helper as its last step; this workflow waits for the Release run to finish,
+#   pauses briefly so we do not immediately hit the same capacity spike,
+#   re-checks that the failure was strictly a runner acquisition shortage
+#   (never a real test/build failure or manual cancel), and triggers
+#   rerun-failed-jobs (at most 3 retries, up to attempt 4).
+
+name: Retry-Release-Mac-ARM
+
+concurrency:
+  group: retry-release-mac-arm-${{ inputs.repo }}-${{ inputs.run_id }}
+  cancel-in-progress: false
+
+on:
+  workflow_dispatch:
+    inputs:
+      repo:
+        description: 'OpenPonk repository name (e.g. class-editor)'
+        required: true
+        type: string
+      run_id:
+        description: 'Numeric GitHub Actions workflow run ID to inspect and retry'
+        required: true
+        type: string
+
+jobs:
+  retry-mac-arm:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    name: 'Retry failed Release Mac ARM job'
+    steps:
+      - name: Wait for release run and retry Mac ARM if runner was not acquired
+        shell: bash
+        env:
+          WORKFLOW_ACCESS_TOKEN: ${{ secrets.WORKFLOW_ACCESS_TOKEN }}
+          TARGET_REPO: ${{ inputs.repo }}
+          TARGET_RUN_ID: ${{ inputs.run_id }}
+          MAX_ATTEMPTS: 4
+        run: |
+          set -euo pipefail
+
+          case "$TARGET_REPO" in
+            borm-editor|BPMN|class-editor|DEMO|ERD|fsm-editor|markov-chains|petrinets|plugins) ;;
+            *)
+              echo "ERROR: Repository '${TARGET_REPO}' is not an allowed release repository." >&2
+              exit 1
+              ;;
+          esac
+
+          if [[ ! "$TARGET_RUN_ID" =~ ^[0-9]+$ ]]; then
+            echo "ERROR: Invalid run_id '${TARGET_RUN_ID}'; expected digits only." >&2
+            exit 1
+          fi
+
+          api_base="https://api.github.com/repos/OpenPonk/${TARGET_REPO}"
+
+          # Wait until the Release workflow finishes so GitHub accepts rerun-failed-jobs.
+          run_json=""
+          run_status=""
+          for poll in $(seq 1 24); do
+            run_json="$(curl --fail --silent --show-error \
+              -H "Accept: application/vnd.github+json" \
+              -H "Authorization: Bearer ${WORKFLOW_ACCESS_TOKEN}" \
+              "${api_base}/actions/runs/${TARGET_RUN_ID}")"
+            run_status="$(printf '%s' "$run_json" | jq -r '.status')"
+            if [[ "$run_status" == "completed" ]]; then
+              break
+            fi
+            echo "Poll ${poll}/24: OpenPonk/${TARGET_REPO} run ${TARGET_RUN_ID} is still '${run_status}'; waiting 10s..."
+            sleep 10
+          done
+
+          if [[ "$run_status" != "completed" ]]; then
+            echo "Run ${TARGET_RUN_ID} did not reach completed state in time (status=${run_status}); skipping retry."
+            exit 0
+          fi
+
+          run_path="$(printf '%s' "$run_json" | jq -r '.path // ""')"
+          run_conclusion="$(printf '%s' "$run_json" | jq -r '.conclusion // ""')"
+          run_attempt="$(printf '%s' "$run_json" | jq -r '.run_attempt // 0')"
+
+          if [[ "$run_path" != *"/release.yml" ]]; then
+            echo "Run ${TARGET_RUN_ID} is not a Release workflow (path=${run_path}); skipping retry."
+            exit 0
+          fi
+
+          if [[ "$run_conclusion" != "failure" ]]; then
+            echo "Run ${TARGET_RUN_ID} concluded '${run_conclusion}' (not 'failure'); skipping retry."
+            exit 0
+          fi
+
+          if [ "$run_attempt" -ge "$MAX_ATTEMPTS" ]; then
+            echo "Run ${TARGET_RUN_ID} already reached attempt ${run_attempt} (limit=${MAX_ATTEMPTS}); stopping retries."
+            exit 0
+          fi
+
+          jobs_json="$(curl --fail --silent --show-error \
+            -H "Accept: application/vnd.github+json" \
+            -H "Authorization: Bearer ${WORKFLOW_ACCESS_TOKEN}" \
+            "${api_base}/actions/runs/${TARGET_RUN_ID}/attempts/${run_attempt}/jobs?per_page=100")"
+
+          # Never retry if any other job (Linux, Windows, Mac Intel, init) failed.
+          other_failures="$(printf '%s' "$jobs_json" | jq -r '
+            [ .jobs[]
+              | select((.name | endswith("Build Mac ARM and upload zip")) | not)
+              | select((.name | endswith("Retry Mac ARM on runner shortage")) | not)
+              | select(.conclusion != "success" and .conclusion != "skipped")
+            ] | length
+          ')"
+          if [ "$other_failures" -ne 0 ]; then
+            echo "Run ${TARGET_RUN_ID} has ${other_failures} other non-successful job(s); skipping retry to avoid masking real failures."
+            exit 0
+          fi
+
+          mac_arm_job="$(printf '%s' "$jobs_json" | jq -c '
+            first(.jobs[] | select(.name | endswith("Build Mac ARM and upload zip"))) // empty
+          ')"
+
+          if [ -z "$mac_arm_job" ]; then
+            echo "Build Mac ARM job not found in run ${TARGET_RUN_ID} attempt ${run_attempt}; skipping retry."
+            exit 0
+          fi
+
+          job_id="$(printf '%s' "$mac_arm_job" | jq -r '.id')"
+          job_conclusion="$(printf '%s' "$mac_arm_job" | jq -r '.conclusion // ""')"
+          runner_id="$(printf '%s' "$mac_arm_job" | jq -r '.runner_id // 0')"
+          steps_count="$(printf '%s' "$mac_arm_job" | jq -r '.steps | length')"
+
+          if [[ "$job_conclusion" != "cancelled" || "$runner_id" != "0" || "$steps_count" != "0" ]]; then
+            echo "Mac ARM job ${job_id} is not an unstarted runner-acquisition cancellation (conclusion=${job_conclusion}, runner_id=${runner_id}, steps=${steps_count}); skipping retry."
+            exit 0
+          fi
+
+          annotations_json="$(curl --fail --silent --show-error \
+            -H "Accept: application/vnd.github+json" \
+            -H "Authorization: Bearer ${WORKFLOW_ACCESS_TOKEN}" \
+            "${api_base}/check-runs/${job_id}/annotations")"
+
+          if ! printf '%s' "$annotations_json" | jq -e 'any(.[]; (.message // "") | contains("The job was not acquired by Runner"))' >/dev/null; then
+            echo "Job ${job_id} lacks hosted runner acquisition failure annotation; skipping retry."
+            exit 0
+          fi
+
+          # Wait briefly before re-queuing so GitHub's macOS ARM pool can free up.
+          backoff_seconds=$((run_attempt * 120))
+          echo "Confirmed runner acquisition failure on OpenPonk/${TARGET_REPO} run ${TARGET_RUN_ID} (attempt ${run_attempt}). Waiting ${backoff_seconds}s before retry..."
+          sleep "$backoff_seconds"
+
+          # Re-check in case someone already manually re-ran the workflow during backoff.
+          latest_json="$(curl --fail --silent --show-error \
+            -H "Accept: application/vnd.github+json" \
+            -H "Authorization: Bearer ${WORKFLOW_ACCESS_TOKEN}" \
+            "${api_base}/actions/runs/${TARGET_RUN_ID}")"
+          latest_status="$(printf '%s' "$latest_json" | jq -r '.status')"
+          latest_attempt="$(printf '%s' "$latest_json" | jq -r '.run_attempt // 0')"
+
+          if [[ "$latest_status" != "completed" || "$latest_attempt" != "$run_attempt" ]]; then
+            echo "Run ${TARGET_RUN_ID} changed during backoff (status=${latest_status}, attempt=${latest_attempt}); skipping duplicate retry."
+            exit 0
+          fi
+
+          # Re-run only the failed Mac ARM job; Linux/Windows/Mac Intel zips stay untouched.
+          curl --fail --silent --show-error \
+            -X POST \
+            -H "Accept: application/vnd.github+json" \
+            -H "Authorization: Bearer ${WORKFLOW_ACCESS_TOKEN}" \
+            "${api_base}/actions/runs/${TARGET_RUN_ID}/rerun-failed-jobs"
+
+          echo "Triggered rerun-failed-jobs for OpenPonk/${TARGET_REPO} run ${TARGET_RUN_ID} (next attempt: $((run_attempt + 1)))."

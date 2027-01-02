@@ -5,6 +5,8 @@ on:
     secrets:
       ACTIONS_READ_ACCESS_TOKEN:
         required: true
+      WORKFLOW_ACCESS_TOKEN:
+        required: false
 
 env:
   REPOSITORY_NAME: ${{ github.event.repository.name }}
@@ -235,3 +237,107 @@ jobs:
           asset_path: ./${{ env.PROJECT_NAME }}-${{ env.PLATFORM }}-${{ env.VERSION }}.zip
           asset_name: ${{ env.PROJECT_NAME }}-${{ env.PLATFORM }}-${{ env.VERSION }}.zip
           asset_content_type: application/zip
+
+  # GitHub's free macOS ARM runners sometimes run out of capacity and cancel
+  # the Mac ARM job before it ever starts (runner_id = 0, no steps executed).
+  # When Linux, Windows, and Mac Intel all succeeded and only Mac ARM was
+  # dropped while waiting for a runner, ask ci-scripts to re-run the failed
+  # job once this release workflow finishes (up to 3 retries).
+  # Real test or build failures and manual cancellations are never retried.
+  retry-mac-arm-acquisition:
+    needs: [build-win, build-linux, build-mac-intel, build-mac-arm]
+    if: >-
+      ${{ always()
+      && needs.build-win.result == 'success'
+      && needs.build-linux.result == 'success'
+      && needs.build-mac-intel.result == 'success'
+      && needs.build-mac-arm.result != 'success'
+      && needs.build-mac-arm.result != 'failure'
+      && needs.build-mac-arm.result != 'skipped'
+      && github.run_attempt != ''
+      && fromJSON(github.run_attempt) < 4 }}
+    runs-on: ubuntu-latest
+    name: 'Retry Mac ARM on runner shortage'
+    steps:
+      - name: Dispatch retry if Mac ARM failed to acquire a runner
+        shell: bash
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          WORKFLOW_ACCESS_TOKEN: ${{ secrets.WORKFLOW_ACCESS_TOKEN }}
+          REPO_FULL: ${{ github.repository }}
+          REPO_NAME: ${{ github.event.repository.name }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+        run: |
+          set -euo pipefail
+
+          if [ -z "${WORKFLOW_ACCESS_TOKEN:-}" ]; then
+            echo "WORKFLOW_ACCESS_TOKEN is not available; skipping automatic retry."
+            exit 0
+          fi
+
+          jobs_json="$(curl --fail --silent --show-error \
+            -H "Accept: application/vnd.github+json" \
+            -H "Authorization: Bearer ${GITHUB_TOKEN}" \
+            "https://api.github.com/repos/${REPO_FULL}/actions/runs/${RUN_ID}/attempts/${RUN_ATTEMPT}/jobs?per_page=100")"
+
+          mac_arm_job="$(printf '%s' "$jobs_json" | jq -c '
+            first(.jobs[] | select(.name | endswith("Build Mac ARM and upload zip"))) // empty
+          ')"
+
+          if [ -z "$mac_arm_job" ]; then
+            echo "Build Mac ARM job not found in attempt ${RUN_ATTEMPT}; skipping retry."
+            exit 0
+          fi
+
+          job_id="$(printf '%s' "$mac_arm_job" | jq -r '.id')"
+          conclusion="$(printf '%s' "$mac_arm_job" | jq -r '.conclusion // ""')"
+          runner_id="$(printf '%s' "$mac_arm_job" | jq -r '.runner_id // 0')"
+          steps_count="$(printf '%s' "$mac_arm_job" | jq -r '.steps | length')"
+
+          if [[ "$conclusion" != "cancelled" || "$runner_id" != "0" || "$steps_count" != "0" ]]; then
+            echo "Mac ARM job (id=${job_id}) is not an unstarted runner-acquisition cancellation (conclusion=${conclusion}, runner_id=${runner_id}, steps=${steps_count}); skipping retry."
+            exit 0
+          fi
+
+          # Confirm GitHub's runner-acquisition failure annotation so we never
+          # retry a release run that someone cancelled manually.
+          has_acquisition_error="false"
+          for attempt in 1 2 3; do
+            annotations_json="$(curl --fail --silent --show-error \
+              -H "Accept: application/vnd.github+json" \
+              -H "Authorization: Bearer ${GITHUB_TOKEN}" \
+              "https://api.github.com/repos/${REPO_FULL}/check-runs/${job_id}/annotations")"
+            if printf '%s' "$annotations_json" | jq -e 'any(.[]; (.message // "") | contains("The job was not acquired by Runner"))' >/dev/null; then
+              has_acquisition_error="true"
+              break
+            fi
+            if [ "$attempt" -lt 3 ]; then
+              sleep 10
+            fi
+          done
+
+          if [[ "$has_acquisition_error" != "true" ]]; then
+            echo "No hosted runner acquisition failure annotation on job ${job_id}; skipping retry."
+            exit 0
+          fi
+
+          # GitHub does not allow a workflow run to re-run itself while still in
+          # progress, so we hand off to a tiny helper workflow in ci-scripts.
+          payload="$(jq -nc --arg repo "$REPO_NAME" --arg run_id "$RUN_ID" \
+            '{ref: "master", inputs: {repo: $repo, run_id: $run_id} }')"
+
+          http_code="$(curl --silent --show-error --output /tmp/dispatch_resp.txt --write-out "%{http_code}" \
+            -X POST \
+            -H "Accept: application/vnd.github+json" \
+            -H "Authorization: Bearer ${WORKFLOW_ACCESS_TOKEN}" \
+            "https://api.github.com/repos/OpenPonk/ci-scripts/actions/workflows/retry-release-mac-arm.yml/dispatches" \
+            -d "$payload")"
+
+          if [[ "$http_code" != "204" ]]; then
+            echo "ERROR: Failed to dispatch retry-release-mac-arm.yml (HTTP ${http_code}). Check that WORKFLOW_ACCESS_TOKEN has Actions write access on OpenPonk/ci-scripts." >&2
+            cat /tmp/dispatch_resp.txt >&2
+            exit 1
+          fi
+
+          echo "Dispatched ci-scripts retry helper for ${REPO_FULL} run ${RUN_ID} (attempt ${RUN_ATTEMPT})."

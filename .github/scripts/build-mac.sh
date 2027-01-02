@@ -76,4 +76,54 @@ OPVersion current: (OPVersion new
     buildDate: '$BUILD_DATE' asDateAndTime;
     yourself)"
 
-ditto -ck --keepParent --rsrc $package_dir $PROJECT_NAME-$PLATFORM-$VERSION.zip
+ditto -ck --keepParent --rsrc "$package_dir" "$PROJECT_NAME-$PLATFORM-$VERSION.zip"
+
+if [[ "${CROSS_PACKAGE_MAC_ARM:-false}" == "true" ]]; then
+    if [[ "$PLATFORM" != "mac-intel" ]]; then
+        echo "ERROR: CROSS_PACKAGE_MAC_ARM=true is only supported when PLATFORM=mac-intel (got '$PLATFORM')." >&2
+        exit 1
+    fi
+
+    pharo_ver="${PHARO_VERSION:-14}"
+    arm_vm_url="https://files.pharo.org/get-files/${pharo_ver}0/pharo-vm-Darwin-arm64-stable.zip"
+    arm_package_dir="$PROJECT_NAME-mac-arm"
+    arm_tmp_dir="$(mktemp -d)"
+    trap 'rm -rf "$arm_tmp_dir"' EXIT
+    arm_vm_zip="$arm_tmp_dir/pharo-vm-Darwin-arm64-stable.zip"
+
+    # Cross-package the Apple Silicon bundle using the official Pharo arm64 VM
+    # and the already-tested, OPVersion-stamped 64-bit Spur image from mac-intel.
+    rm -rf "$arm_package_dir"
+    mkdir -p "$arm_package_dir"
+
+    curl --fail --silent --show-error --location --retry 3 --retry-delay 5 \
+        --output "$arm_vm_zip" "$arm_vm_url"
+
+    ditto -xk "$arm_vm_zip" "$arm_package_dir"
+
+    # Verify the extracted arm64 VM bundle before assembling the final zip.
+    arm_pharo_bin="$arm_package_dir/Pharo.app/Contents/MacOS/Pharo"
+    if [ ! -x "$arm_pharo_bin" ]; then
+        echo "ERROR: Expected arm64 Pharo binary missing or not executable: $arm_pharo_bin" >&2
+        exit 1
+    fi
+    arm_pharo_file_info="$(file "$arm_pharo_bin")"
+    if [[ "$arm_pharo_file_info" != *arm64* ]]; then
+        echo "ERROR: Downloaded VM binary is not arm64: $arm_pharo_file_info" >&2
+        exit 1
+    fi
+    if [ ! -L "$arm_package_dir/Pharo.app/Contents/MacOS/Plugins/libSDL2.dylib" ]; then
+        echo "ERROR: Expected symlink libSDL2.dylib was not preserved in arm64 Pharo.app." >&2
+        exit 1
+    fi
+    if [ -e "$arm_package_dir/Pharo.app/Contents/MacOS/Plugins/libffi.dylib" ]; then
+        echo "ERROR: Unexpected Intel-only libffi.dylib found in arm64 Pharo.app." >&2
+        exit 1
+    fi
+
+    ditto "$package_dir/image" "$arm_package_dir/image"
+    cp -p "$package_dir/$PROJECT_NAME" "$arm_package_dir/$PROJECT_NAME"
+    cp -p "$package_dir/README.txt" "$arm_package_dir/README.txt"
+
+    ditto -ck --keepParent --rsrc "$arm_package_dir" "$PROJECT_NAME-mac-arm-$VERSION.zip"
+fi

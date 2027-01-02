@@ -2,8 +2,16 @@
 	"include" : [
 		{ "repository" : "OpenPonk/synchronized-links", "branch" : "master", "build-dependent" : true },
 		{ "repository" : "OpenPonk/zoomer", "branch" : "main", "build-dependent" : false },
-		{ "repository" : "OpenPonk/uml-metamodel", "branch" : "master", "build-dependent" : true },
-		{ "repository" : "OpenPonk/xml-dom-visitor", "branch" : "master", "build-dependent" : true },
-		{ "repository" : "OpenPonk/pharo-changes-builder", "branch" : "master", "build-dependent" : true }
+		{ "repository" : "OpenPonk/uml-metamodel", "branch" : "master", "build-dependent" : false },
+		{ "repository" : "OpenPonk/uml-profiles", "branch" : "master", "build-dependent" : false },
+		{ "repository" : "OpenPonk/uml-xmi", "branch" : "master", "build-dependent" : false },
+		{ "repository" : "OpenPonk/xmi", "branch" : "master", "build-dependent" : false },
+		{ "repository" : "OpenPonk/xml-dom-visitor", "branch" : "master", "build-dependent" : false },
+		{ "repository" : "OpenPonk/pharo-changes-builder", "branch" : "master", "build-dependent" : false },
+		{ "repository" : "OpenPonk/uml-bootstrap-generator", "branch" : "master", "build-dependent" : false },
+		{ "repository" : "OpenPonk/ontouml-profile", "branch" : "master", "build-dependent" : false },
+		{ "repository" : "OpenPonk/ontouml-modelquery", "branch" : "master", "build-dependent" : false },
+		{ "repository" : "OpenPonk/ontouml-patterns", "branch" : "master", "build-dependent" : false },
+		{ "repository" : "OpenPonk/openponk-ontouml-to-uml-transformation", "branch" : "master", "build-dependent" : false }
 	]
 }

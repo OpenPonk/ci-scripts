@@ -148,12 +148,16 @@ jobs:
           path: ${{ env.PROJECT_NAME }}-${{ env.PLATFORM }}-${{ env.VERSION }}.zip
           key: ${{ github.run_id }}-${{ github.run_number }}_${{ env.PROJECT_NAME }}-${{ env.PLATFORM }}-${{ env.VERSION }}.zip
 
+  # Cross-package the Mac ARM nightly zip on macos-15-intel because GitHub's
+  # standard hosted macOS arm64 runners frequently cancel jobs before startup
+  # due to capacity limits. Tagged releases (publish-release.yml) still run
+  # native macOS arm64 builds. Revisit before macos-15-intel retires (Nov 2027).
   build-mac-intel:
     needs: init
     runs-on: macos-15-intel
     env:
       PLATFORM: mac-intel
-    name: 'Build Mac Intel'
+    name: 'Build Mac (Intel + ARM)'
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7.0.1
@@ -178,57 +182,22 @@ jobs:
         timeout-minutes: 20
       - name: Prepare zip script
         run: chmod u+x ci-scripts/.github/scripts/build-mac.sh
-      - name: Create zip
+      - name: Create zips
         run: ci-scripts/.github/scripts/build-mac.sh
         env: 
           ACTIONS_READ_ACCESS_TOKEN: ${{ secrets.ACTIONS_READ_ACCESS_TOKEN }}
           BUILD_DATE: ${{ needs.init.outputs.build_date }}
-      - name: Cache zip
+          CROSS_PACKAGE_MAC_ARM: 'true'
+      - name: Cache Mac Intel zip
         uses: actions/cache/save@v6.1.0
         with:
           path: ${{ env.PROJECT_NAME }}-${{ env.PLATFORM }}-${{ env.VERSION }}.zip
           key: ${{ github.run_id }}-${{ github.run_number }}_${{ env.PROJECT_NAME }}-${{ env.PLATFORM }}-${{ env.VERSION }}.zip
-
-  build-mac-arm:
-    needs: init
-    runs-on: macos-latest
-    env:
-      PLATFORM: mac-arm
-    name: 'Build Mac ARM'
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v7.0.1
-      - name: Prepare scripts directory
-        run: mkdir ci-scripts
-      - name: Checkout scripts
-        uses: actions/checkout@v7.0.1
-        with:
-          repository: OpenPonk/ci-scripts
-          path: ci-scripts
-      - name: Load SmalltalkCI environment
-        uses: hpi-swa/setup-smalltalkCI@1.6.3
-        id: smalltalkci
-        with:
-          smalltalk-image: Pharo64-${{ env.PHARO_VERSION }}
-      - name: Prepare UML specifications
-        run: bash ci-scripts/.github/scripts/prepare-specs.sh
-        shell: bash
-      - name: Prepare image and test
-        run: smalltalkci -s ${{ steps.smalltalkci.outputs.smalltalk-image }}
-        shell: bash
-        timeout-minutes: 20
-      - name: Prepare zip script
-        run: chmod u+x ci-scripts/.github/scripts/build-mac.sh
-      - name: Create zip
-        run: ci-scripts/.github/scripts/build-mac.sh
-        env: 
-          ACTIONS_READ_ACCESS_TOKEN: ${{ secrets.ACTIONS_READ_ACCESS_TOKEN }}
-          BUILD_DATE: ${{ needs.init.outputs.build_date }}
-      - name: Cache zip
+      - name: Cache Mac ARM zip
         uses: actions/cache/save@v6.1.0
         with:
-          path: ${{ env.PROJECT_NAME }}-${{ env.PLATFORM }}-${{ env.VERSION }}.zip
-          key: ${{ github.run_id }}-${{ github.run_number }}_${{ env.PROJECT_NAME }}-${{ env.PLATFORM }}-${{ env.VERSION }}.zip
+          path: ${{ env.PROJECT_NAME }}-mac-arm-${{ env.VERSION }}.zip
+          key: ${{ github.run_id }}-${{ github.run_number }}_${{ env.PROJECT_NAME }}-mac-arm-${{ env.VERSION }}.zip
 
   check-cache-linux:
     needs: build-linux
@@ -265,7 +234,7 @@ jobs:
         run: exit 1
 
   check-cache-mac-arm:
-    needs: build-mac-arm
+    needs: build-mac-intel
     runs-on: ubuntu-latest
     name: 'Check Mac ARM zip is created'
     env:     
