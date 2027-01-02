@@ -84,7 +84,7 @@ OPVersion current: (OPVersion new
     repositoryName: '$REPOSITORY_NAME'; 
     releaseName: '$VERSION';
     githubWorkflowRunId: $RUN_ID;
-    buildDate: '$BUILD_DATE' asDateAndTime;
+    buildDate: (DateAndTime fromString: '$BUILD_DATE');
     yourself)"
 
 zip -qr $PROJECT_NAME-$PLATFORM-$VERSION.zip $package_dir

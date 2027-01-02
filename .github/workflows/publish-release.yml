@@ -60,7 +60,7 @@ jobs:
         run: bash ci-scripts/.github/scripts/prepare-patched-pharo-vm.sh
         shell: bash
       - name: Load SmalltalkCI environment
-        uses: hpi-swa/setup-smalltalkCI@1.6.3
+        uses: hpi-swa/setup-smalltalkCI@1.6.6
         id: smalltalkci
         with:
           smalltalk-image: Pharo64-${{ env.PHARO_VERSION }}
@@ -76,17 +76,11 @@ jobs:
         env: 
           ACTIONS_READ_ACCESS_TOKEN: ${{ secrets.ACTIONS_READ_ACCESS_TOKEN }}
           BUILD_DATE: ${{ needs.init.outputs.build_date }}
-      - name: Get release
-        id: get_release
-        uses: bruceadams/get-release@v1.3.2
       - name: Upload zip
-        id: upload-zip
-        uses: actions/upload-release-asset@v1.0.2
-        with:
-          upload_url: ${{ steps.get_release.outputs.upload_url }}
-          asset_path: ./${{ env.PROJECT_NAME }}-${{ env.PLATFORM }}-${{ env.VERSION }}.zip
-          asset_name: ${{ env.PROJECT_NAME }}-${{ env.PLATFORM }}-${{ env.VERSION }}.zip
-          asset_content_type: application/zip
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release upload "${VERSION}" "./${PROJECT_NAME}-${PLATFORM}-${VERSION}.zip" --repo "$GITHUB_REPOSITORY" --clobber
 
   build-linux:
     needs: init
@@ -114,7 +108,7 @@ jobs:
       - name: Prepare patched Pharo VM
         run: bash ci-scripts/.github/scripts/prepare-patched-pharo-vm.sh
       - name: Load SmalltalkCI environment
-        uses: hpi-swa/setup-smalltalkCI@1.6.3
+        uses: hpi-swa/setup-smalltalkCI@1.6.6
         id: smalltalkci
         with:
           smalltalk-image: Pharo64-${{ env.PHARO_VERSION }}
@@ -132,17 +126,11 @@ jobs:
         env: 
           ACTIONS_READ_ACCESS_TOKEN: ${{ secrets.ACTIONS_READ_ACCESS_TOKEN }}
           BUILD_DATE: ${{ needs.init.outputs.build_date }}
-      - name: Get release
-        id: get_release
-        uses: bruceadams/get-release@v1.3.2
       - name: Upload zip
-        id: upload-zip
-        uses: actions/upload-release-asset@v1.0.2
-        with:
-          upload_url: ${{ steps.get_release.outputs.upload_url }}
-          asset_path: ./${{ env.PROJECT_NAME }}-${{ env.PLATFORM }}-${{ env.VERSION }}.zip
-          asset_name: ${{ env.PROJECT_NAME }}-${{ env.PLATFORM }}-${{ env.VERSION }}.zip
-          asset_content_type: application/zip
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release upload "${VERSION}" "./${PROJECT_NAME}-${PLATFORM}-${VERSION}.zip" --repo "$GITHUB_REPOSITORY" --clobber
 
   build-mac-intel:
     needs: init
@@ -161,7 +149,7 @@ jobs:
           repository: OpenPonk/ci-scripts
           path: ci-scripts
       - name: Load SmalltalkCI environment
-        uses: hpi-swa/setup-smalltalkCI@1.6.3
+        uses: hpi-swa/setup-smalltalkCI@1.6.6
         id: smalltalkci
         with:
           smalltalk-image: Pharo64-${{ env.PHARO_VERSION }}
@@ -179,17 +167,11 @@ jobs:
         env: 
           ACTIONS_READ_ACCESS_TOKEN: ${{ secrets.ACTIONS_READ_ACCESS_TOKEN }}
           BUILD_DATE: ${{ needs.init.outputs.build_date }}
-      - name: Get release
-        id: get_release
-        uses: bruceadams/get-release@v1.3.2
       - name: Upload zip
-        id: upload-zip
-        uses: actions/upload-release-asset@v1.0.2
-        with:
-          upload_url: ${{ steps.get_release.outputs.upload_url }}
-          asset_path: ./${{ env.PROJECT_NAME }}-${{ env.PLATFORM }}-${{ env.VERSION }}.zip
-          asset_name: ${{ env.PROJECT_NAME }}-${{ env.PLATFORM }}-${{ env.VERSION }}.zip
-          asset_content_type: application/zip
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release upload "${VERSION}" "./${PROJECT_NAME}-${PLATFORM}-${VERSION}.zip" --repo "$GITHUB_REPOSITORY" --clobber
 
   build-mac-arm:
     needs: init
@@ -208,7 +190,7 @@ jobs:
           repository: OpenPonk/ci-scripts
           path: ci-scripts
       - name: Load SmalltalkCI environment
-        uses: hpi-swa/setup-smalltalkCI@1.6.3
+        uses: hpi-swa/setup-smalltalkCI@1.6.6
         id: smalltalkci
         with:
           smalltalk-image: Pharo64-${{ env.PHARO_VERSION }}
@@ -226,17 +208,11 @@ jobs:
         env: 
           ACTIONS_READ_ACCESS_TOKEN: ${{ secrets.ACTIONS_READ_ACCESS_TOKEN }}
           BUILD_DATE: ${{ needs.init.outputs.build_date }}
-      - name: Get release
-        id: get_release
-        uses: bruceadams/get-release@v1.3.2
       - name: Upload zip
-        id: upload-zip
-        uses: actions/upload-release-asset@v1.0.2
-        with:
-          upload_url: ${{ steps.get_release.outputs.upload_url }}
-          asset_path: ./${{ env.PROJECT_NAME }}-${{ env.PLATFORM }}-${{ env.VERSION }}.zip
-          asset_name: ${{ env.PROJECT_NAME }}-${{ env.PLATFORM }}-${{ env.VERSION }}.zip
-          asset_content_type: application/zip
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release upload "${VERSION}" "./${PROJECT_NAME}-${PLATFORM}-${VERSION}.zip" --repo "$GITHUB_REPOSITORY" --clobber
 
   # GitHub's free macOS ARM runners sometimes run out of capacity and cancel
   # the Mac ARM job before it ever starts (runner_id = 0, no steps executed).

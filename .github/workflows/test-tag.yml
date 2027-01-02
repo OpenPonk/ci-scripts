@@ -40,7 +40,7 @@ jobs:
           echo "PHARO_VM=$RUNNER_TEMP/pharo-vm/pharo" >> "$GITHUB_ENV"
       - name: Prepare patched Pharo VM
         run: bash ci-scripts/.github/scripts/prepare-patched-pharo-vm.sh
-      - uses: hpi-swa/setup-smalltalkCI@1.6.3
+      - uses: hpi-swa/setup-smalltalkCI@1.6.6
         id: smalltalkci
         with:
           smalltalk-image: Pharo64-${{ env.PHARO_VERSION }}
@@ -74,7 +74,7 @@ jobs:
       - name: Prepare patched Pharo VM
         run: bash ci-scripts/.github/scripts/prepare-patched-pharo-vm.sh
         shell: bash
-      - uses: hpi-swa/setup-smalltalkCI@1.6.3
+      - uses: hpi-swa/setup-smalltalkCI@1.6.6
         id: smalltalkci
         with:
           smalltalk-image: Pharo64-${{ env.PHARO_VERSION }}

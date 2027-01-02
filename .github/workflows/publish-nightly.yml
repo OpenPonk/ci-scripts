@@ -75,7 +75,7 @@ jobs:
         run: bash ci-scripts/.github/scripts/prepare-patched-pharo-vm.sh
         shell: bash
       - name: Load SmalltalkCI environment
-        uses: hpi-swa/setup-smalltalkCI@1.6.3
+        uses: hpi-swa/setup-smalltalkCI@1.6.6
         id: smalltalkci
         with:
           smalltalk-image: Pharo64-${{ env.PHARO_VERSION }}
@@ -124,7 +124,7 @@ jobs:
       - name: Prepare patched Pharo VM
         run: bash ci-scripts/.github/scripts/prepare-patched-pharo-vm.sh
       - name: Load SmalltalkCI environment
-        uses: hpi-swa/setup-smalltalkCI@1.6.3
+        uses: hpi-swa/setup-smalltalkCI@1.6.6
         id: smalltalkci
         with:
           smalltalk-image: Pharo64-${{ env.PHARO_VERSION }}
@@ -169,7 +169,7 @@ jobs:
           repository: OpenPonk/ci-scripts
           path: ci-scripts
       - name: Load SmalltalkCI environment
-        uses: hpi-swa/setup-smalltalkCI@1.6.3
+        uses: hpi-swa/setup-smalltalkCI@1.6.6
         id: smalltalkci
         with:
           smalltalk-image: Pharo64-${{ env.PHARO_VERSION }}
@@ -303,12 +303,22 @@ jobs:
       PLATFORM: linux
     steps:
       - name: Re-create release
-        uses: "marvinpinto/action-automatic-releases@latest"
-        with:
-          repo_token: "${{ secrets.GITHUB_TOKEN }}"
-          automatic_release_tag: "nightly"
-          prerelease: true
-          title: "nightly-${{ needs.init.outputs.build_date }}"
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          BUILD_DATE: ${{ needs.init.outputs.build_date }}
+        run: |
+          set -euo pipefail
+          if gh release view nightly --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release delete nightly --repo "$GITHUB_REPOSITORY" --yes --cleanup-tag
+          fi
+          gh api -X DELETE "repos/${GITHUB_REPOSITORY}/git/refs/tags/nightly" >/dev/null 2>&1 || true
+          gh release create nightly \
+            --repo "$GITHUB_REPOSITORY" \
+            --prerelease \
+            --target "$GITHUB_SHA" \
+            --title "nightly-${BUILD_DATE}" \
+            --notes ""
       - name: Verify release title
         shell: bash
         run: |
@@ -336,19 +346,11 @@ jobs:
           path: ${{ env.PROJECT_NAME }}-${{ env.PLATFORM }}-${{ env.VERSION }}.zip
           key: ${{ github.run_id }}-${{ github.run_number }}_${{ env.PROJECT_NAME }}-${{ env.PLATFORM }}-${{ env.VERSION }}.zip
           enableCrossOsArchive: true
-      - name: Get Release by Tag
-        id: get_release_by_tag
-        uses: jonfriesen/get-release-by-tag@v0.0.11
-        with:
-          tag_name: nightly
       - name: Upload zip
-        id: upload-zip
-        uses: actions/upload-release-asset@v1.0.2
-        with:
-          upload_url: ${{ steps.get_release_by_tag.outputs.upload_url }}
-          asset_path: ./${{ env.PROJECT_NAME }}-${{ env.PLATFORM }}-${{ env.VERSION }}.zip
-          asset_name: ${{ env.PROJECT_NAME }}-${{ env.PLATFORM }}-${{ env.VERSION }}.zip
-          asset_content_type: application/zip
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release upload nightly "./${PROJECT_NAME}-${PLATFORM}-${VERSION}.zip" --repo "$GITHUB_REPOSITORY" --clobber
 
   upload-zip-linux:
     needs: create-release
@@ -363,19 +365,11 @@ jobs:
         with:
           path: ${{ env.PROJECT_NAME }}-${{ env.PLATFORM }}-${{ env.VERSION }}.zip
           key: ${{ github.run_id }}-${{ github.run_number }}_${{ env.PROJECT_NAME }}-${{ env.PLATFORM }}-${{ env.VERSION }}.zip
-      - name: Get Release by Tag
-        id: get_release_by_tag
-        uses: jonfriesen/get-release-by-tag@v0.0.11
-        with:
-          tag_name: nightly
       - name: Upload zip
-        id: upload-zip
-        uses: actions/upload-release-asset@v1.0.2
-        with:
-          upload_url: ${{ steps.get_release_by_tag.outputs.upload_url }}
-          asset_path: ./${{ env.PROJECT_NAME }}-${{ env.PLATFORM }}-${{ env.VERSION }}.zip
-          asset_name: ${{ env.PROJECT_NAME }}-${{ env.PLATFORM }}-${{ env.VERSION }}.zip
-          asset_content_type: application/zip
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release upload nightly "./${PROJECT_NAME}-${PLATFORM}-${VERSION}.zip" --repo "$GITHUB_REPOSITORY" --clobber
 
   upload-zip-mac-intel:
     needs: create-release
@@ -390,19 +384,11 @@ jobs:
         with:
           path: ${{ env.PROJECT_NAME }}-${{ env.PLATFORM }}-${{ env.VERSION }}.zip
           key: ${{ github.run_id }}-${{ github.run_number }}_${{ env.PROJECT_NAME }}-${{ env.PLATFORM }}-${{ env.VERSION }}.zip
-      - name: Get Release by Tag
-        id: get_release_by_tag
-        uses: jonfriesen/get-release-by-tag@v0.0.11
-        with:
-          tag_name: nightly
       - name: Upload zip
-        id: upload-zip
-        uses: actions/upload-release-asset@v1.0.2
-        with:
-          upload_url: ${{ steps.get_release_by_tag.outputs.upload_url }}
-          asset_path: ./${{ env.PROJECT_NAME }}-${{ env.PLATFORM }}-${{ env.VERSION }}.zip
-          asset_name: ${{ env.PROJECT_NAME }}-${{ env.PLATFORM }}-${{ env.VERSION }}.zip
-          asset_content_type: application/zip
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release upload nightly "./${PROJECT_NAME}-${PLATFORM}-${VERSION}.zip" --repo "$GITHUB_REPOSITORY" --clobber
 
   upload-zip-mac-arm:
     needs: create-release
@@ -417,19 +403,11 @@ jobs:
         with:
           path: ${{ env.PROJECT_NAME }}-${{ env.PLATFORM }}-${{ env.VERSION }}.zip
           key: ${{ github.run_id }}-${{ github.run_number }}_${{ env.PROJECT_NAME }}-${{ env.PLATFORM }}-${{ env.VERSION }}.zip
-      - name: Get Release by Tag
-        id: get_release_by_tag
-        uses: jonfriesen/get-release-by-tag@v0.0.11
-        with:
-          tag_name: nightly
       - name: Upload zip
-        id: upload-zip
-        uses: actions/upload-release-asset@v1.0.2
-        with:
-          upload_url: ${{ steps.get_release_by_tag.outputs.upload_url }}
-          asset_path: ./${{ env.PROJECT_NAME }}-${{ env.PLATFORM }}-${{ env.VERSION }}.zip
-          asset_name: ${{ env.PROJECT_NAME }}-${{ env.PLATFORM }}-${{ env.VERSION }}.zip
-          asset_content_type: application/zip
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release upload nightly "./${PROJECT_NAME}-${PLATFORM}-${VERSION}.zip" --repo "$GITHUB_REPOSITORY" --clobber
 
   create-dependent-matrix:
     needs: [create-release]

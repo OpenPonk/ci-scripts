@@ -73,7 +73,7 @@ OPVersion current: (OPVersion new
     repositoryName: '$REPOSITORY_NAME'; 
     releaseName: '$VERSION';
     githubWorkflowRunId: $RUN_ID;
-    buildDate: '$BUILD_DATE' asDateAndTime;
+    buildDate: (DateAndTime fromString: '$BUILD_DATE');
     yourself)"
 
 ditto -ck --keepParent --rsrc "$package_dir" "$PROJECT_NAME-$PLATFORM-$VERSION.zip"
